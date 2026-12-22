@@ -28,3 +28,4 @@ tvos-deploy.local.json
 # 纯逻辑测试包（tvos/Package.swift）的 SwiftPM 产物
 tvos/.build/
 tvos/.swiftpm/
+tvos/GuoAppTV/build-sim/

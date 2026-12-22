@@ -315,6 +315,7 @@ final class PlayerController: NSObject, ObservableObject {
         }
         currentURL = url
         hasDecryptionKey = !plan.decryptionKey.isEmpty
+        DiagnosticLog.record("play: local=\(plan.local) host=\(url.host ?? "-") path=\(url.path.prefix(40)) key=\(!plan.decryptionKey.isEmpty) start=\(start) reuse=\(mpv != nil)")
         lastError = ""
         activePlan = plan
         activeDanmakuEnabled = danmakuEnabled
@@ -379,7 +380,8 @@ final class PlayerController: NSObject, ObservableObject {
         for (name, value) in framing?(nil) ?? [:] {
             _ = mpv_set_option_string(handle, name, value)
         }
-        _ = mpv_request_log_messages(handle, "no")
+        // 临时排查：把 mpv 的 warn 及以上日志写进 diagnostics.log。
+        _ = mpv_request_log_messages(handle, "warn")
         let initStatus = mpv_initialize(handle)
         guard initStatus >= 0 else {
             debugInfo = "初始化失败: \(String(cString: mpv_error_string(initStatus)))"
@@ -431,9 +433,15 @@ final class PlayerController: NSObject, ObservableObject {
             if eventId == MPV_EVENT_VIDEO_RECONFIG {
                 Task { @MainActor [weak self] in self?.videoReconfigured() }
             }
+            if eventId == MPV_EVENT_LOG_MESSAGE {
+                let message = event.pointee.data.assumingMemoryBound(to: mpv_event_log_message.self).pointee
+                let text = String(cString: message.text).trimmingCharacters(in: .whitespacesAndNewlines)
+                DiagnosticLog.record("mpv [\(String(cString: message.prefix))] \(String(cString: message.level)): \(text.prefix(300))")
+            }
             if eventId == MPV_EVENT_END_FILE {
                 let endFile = event.pointee.data
                     .assumingMemoryBound(to: mpv_event_end_file.self).pointee
+                DiagnosticLog.record("mpv end-file: reason=\(endFile.reason.rawValue) error=\(String(cString: mpv_error_string(endFile.error)))")
                 if endFile.reason == MPV_END_FILE_REASON_EOF {
                     Task { @MainActor [weak self] in self?.endedToken += 1 }
                 } else if endFile.reason == MPV_END_FILE_REASON_ERROR {

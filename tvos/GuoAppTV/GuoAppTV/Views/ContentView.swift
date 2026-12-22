@@ -2,7 +2,8 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var appState: AppState
-    @EnvironmentObject private var store: Store
+    /// 普通引用，不观察：存进度不该让整个标签容器重算。
+    let store: Store
 
     var body: some View {
         ZStack {

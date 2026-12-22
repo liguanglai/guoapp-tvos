@@ -162,6 +162,7 @@ final class PlaybackSession: ObservableObject {
             guard !Task.isCancelled else { return }
             plan = resolved
             planGeneration = generation
+            DiagnosticLog.record("resolve ok: episode index \(currentIndex) alt=\(resolved.hasAlternative)")
             controller.play(plan: resolved, start: startPosition, danmakuEnabled: danmakuEnabled, speed: playbackSpeed, enhancement: videoEnhancement)
         } catch {
             guard !Task.isCancelled else { return }
@@ -188,6 +189,7 @@ final class PlaybackSession: ObservableObject {
     // MARK: - 播放器事件
 
     func handleEnded() {
+        DiagnosticLog.record("handleEnded: index \(currentIndex) pos=\(controller.progress.position) dur=\(controller.progress.duration)")
         if autoAdvance, currentIndex + 1 < episodes.count {
             currentIndex += 1
             startPosition = 0

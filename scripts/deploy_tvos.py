@@ -82,7 +82,9 @@ def find_device(name: str) -> str:
     for device in devices:
         hardware = device.get('hardwareProperties', {})
         if (device.get('deviceProperties', {}).get('name') == name
-                and hardware.get('platform') == 'tvOS' and hardware.get('reality') == 'physical'):
+                # Xcode 27 的 devicectl 不再输出 reality（真机为空，改叫 fidelity），只排除模拟器。
+                and hardware.get('platform') == 'tvOS'
+                and 'simulated' not in (hardware.get('reality'), hardware.get('fidelity'))):
             if device.get('connectionProperties', {}).get('pairingState') != 'paired':
                 break
             return device['identifier']
