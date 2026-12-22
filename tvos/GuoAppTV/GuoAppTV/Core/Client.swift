@@ -104,6 +104,11 @@ actor CoreClient {
             let message = envelope["error"] as? String ?? "读取失败，请重试"
             // 被同一会话里更新的请求取消：不是失败。
             if CoreRoute.isCancellation(message: message) { throw CancellationError() }
+            // 青空要登录：核心的文案指向手机 / 桌面端的设置路径，电视上入口在「我的」。
+            if envelope["code"] as? String == "source_login" {
+                throw CoreError.message(message.replacingOccurrences(
+                    of: "设置 > 站源 > 站源账号", with: "「我的」› 站源 › 青空账号"))
+            }
             throw CoreError.message(message)
         }
         return envelope["data"] as? [String: Any] ?? [:]
@@ -334,6 +339,39 @@ actor CoreClient {
         case .listening: return "\(gateway.host):\(gateway.port) listening"
         case .unreachable(let code): return "\(gateway.host):\(gateway.port) unreachable errno \(code)"
         }
+    }
+
+    // MARK: - 青空账号
+
+    /// 青空账号的登录状态（核心读本地存的登录凭证，不联网）。
+    func soraniAccount() async throws -> SoraniAccount {
+        SoraniAccount(dict: try await call(["action": "soraniAccount"]))
+    }
+
+    /// 取一张滑块验证码。
+    func soraniCaptcha() async throws -> SoraniCaptcha {
+        guard let captcha = SoraniCaptcha(dict: try await call(["action": "soraniAccount", "command": "captcha"])) else {
+            throw CoreError.message("青空次元验证码数据无效，请重试")
+        }
+        return captcha
+    }
+
+    /// 登录：先验滑块轨迹，再验账号密码；成功后核心把登录凭证存在数据目录里。
+    func soraniLogin(identifier: String, password: String, captchaId: String, track: SliderTrack) async throws -> SoraniAccount {
+        SoraniAccount(dict: try await call([
+            "action": "soraniAccount",
+            "command": "login",
+            "account": [
+                "identifier": identifier,
+                "password": password,
+                "captchaId": captchaId,
+                "track": track.requestJSON(),
+            ],
+        ]))
+    }
+
+    func soraniLogout() async throws -> SoraniAccount {
+        SoraniAccount(dict: try await call(["action": "soraniAccount", "command": "logout"]))
     }
 
     func danmaku(plan: PlaybackPlan, startMs: Int, durationMs: Int) async throws -> DanmakuPage {

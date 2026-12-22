@@ -13,6 +13,7 @@
 		A100000000000000000000E1 /* DanmakuLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000E2 /* DanmakuLayout.swift */; };
 		A10000000000000000000075 /* DanmakuScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000076 /* DanmakuScheduler.swift */; };
 		A100000000000000000000BD /* WatchHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000BE /* WatchHistoryView.swift */; };
+		A1000000000000000000F0F1 /* SoraniAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F0F2 /* SoraniAccountView.swift */; };
 		A100000000000000000000BB /* LoadGeneration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000BC /* LoadGeneration.swift */; };
 		A100000000000000000000B9 /* HeroPauseIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000BA /* HeroPauseIntent.swift */; };
 		A100000000000000000000B7 /* ViewingStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000B8 /* ViewingStats.swift */; };
@@ -90,6 +91,7 @@
 		A100000000000000000000E2 /* DanmakuLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logic/DanmakuLayout.swift; sourceTree = "<group>"; };
 		A10000000000000000000076 /* DanmakuScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logic/DanmakuScheduler.swift; sourceTree = "<group>"; };
 		A100000000000000000000BE /* WatchHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHistoryView.swift; sourceTree = "<group>"; };
+		A1000000000000000000F0F2 /* SoraniAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoraniAccountView.swift; sourceTree = "<group>"; };
 		A100000000000000000000BC /* LoadGeneration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logic/LoadGeneration.swift; sourceTree = "<group>"; };
 		A100000000000000000000BA /* HeroPauseIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logic/HeroPauseIntent.swift; sourceTree = "<group>"; };
 		A100000000000000000000B8 /* ViewingStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logic/ViewingStats.swift; sourceTree = "<group>"; };
@@ -280,6 +282,7 @@
 				A10000000000000000000098 /* Skeleton.swift */,
 				A100000000000000000000A4 /* FeedLoader.swift */,
 				A100000000000000000000BE /* WatchHistoryView.swift */,
+				A1000000000000000000F0F2 /* SoraniAccountView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -432,6 +435,7 @@
 				A100000000000000000000B9 /* HeroPauseIntent.swift in Sources */,
 				A100000000000000000000BB /* LoadGeneration.swift in Sources */,
 				A100000000000000000000BD /* WatchHistoryView.swift in Sources */,
+				A1000000000000000000F0F1 /* SoraniAccountView.swift in Sources */,
 				A10000000000000000000075 /* DanmakuScheduler.swift in Sources */,
 				A100000000000000000000E1 /* DanmakuLayout.swift in Sources */,
 				A100000000000000000000C1 /* GatewayEndpoint.swift in Sources */,

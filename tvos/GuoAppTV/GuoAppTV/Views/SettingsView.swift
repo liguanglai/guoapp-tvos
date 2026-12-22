@@ -38,6 +38,10 @@ struct SettingsView: View {
     private enum StatLink: Hashable { case following, watched }
     @FocusState private var focusedStat: StatLink?
     @State private var showsHistory = false
+    /// 青空账号（只有全部站源的版本才有青空）。
+    @State private var soraniAccount = SoraniAccount()
+    @State private var showsSoraniLogin = false
+    @State private var confirmSoraniLogout = false
 
     var body: some View {
         NavigationStack {
@@ -72,8 +76,25 @@ struct SettingsView: View {
             } message: {
                 Text("「继续观看」会被清空，追剧列表不受影响。")
             }
+            .confirmationDialog("退出青空账号？", isPresented: $confirmSoraniLogout, titleVisibility: .visible) {
+                Button("退出登录", role: .destructive) {
+                    Task { soraniAccount = (try? await CoreClient.shared.soraniLogout()) ?? SoraniAccount() }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("退出后青空的内容仍可浏览，播放需要重新登录。")
+            }
+            .fullScreenCover(isPresented: $showsSoraniLogin) {
+                SoraniLoginView { soraniAccount = $0 }
+            }
             .task {
                 storageBytes = await Self.cachesSize()
+            }
+            .task {
+                guard appState.allSources else { return }
+                if let account = try? await CoreClient.shared.soraniAccount() { soraniAccount = account }
+                // 开发验证用：启动参数 -GUOAppSoraniLogin YES 直接打开青空登录（只对这次启动有效）。
+                if UserDefaults.standard.bool(forKey: "GUOAppSoraniLogin") { showsSoraniLogin = true }
             }
             .navigationDestination(isPresented: $showsHistory) {
                 WatchHistoryView()
@@ -247,6 +268,14 @@ struct SettingsView: View {
                         }
                     }
                 }
+            }
+            TVSettingDivider()
+            // 青空要登录才能播放；已登录时按下是退出。
+            TVValueRow(
+                title: "青空账号",
+                value: soraniAccount.loggedIn ? (soraniAccount.name.isEmpty ? "已登录" : soraniAccount.name) : "未登录"
+            ) {
+                if soraniAccount.loggedIn { confirmSoraniLogout = true } else { showsSoraniLogin = true }
             }
         }
     }
