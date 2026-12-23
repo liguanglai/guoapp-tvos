@@ -69,6 +69,8 @@ final class PlayerController: NSObject, ObservableObject {
     /// 所以 hero 的图层固定铺满画布、从不改尺寸，由这里给的边距把画面摆到面板上（HeroLayout.mpvMargins）。
     /// 起播前按 nil 设一次，mpv 报告视频参数（VIDEO_RECONFIG）后按实际尺寸再设。全屏播放不设。
     var framing: ((CGSize?) -> [String: String])?
+    /// 直连源站时用的 User-Agent（直播用；有些源站不认 mpv 默认的）。起播前设，建句柄时生效。
+    var userAgent: String?
 
     /// 事件队列：mpv 事件泵跑在这里；销毁时同步等它排空，避免句柄悬空。
     nonisolated let eventQueue = DispatchQueue(label: "com.duanju.guoapp.tv.mpv-events")
@@ -419,6 +421,9 @@ final class PlayerController: NSObject, ObservableObject {
         // demuxer-lavf-o 这一路，把密钥作为 FFmpeg demuxer 选项直接传给 libavformat。
         _ = mpv_set_option_string(handle, "demuxer-lavf-o", lavfOptions(for: plan).joined(separator: ","))
         _ = mpv_set_option_string(handle, "network-timeout", "20")
+        if let userAgent {
+            _ = mpv_set_option_string(handle, "user-agent", userAgent)
+        }
         // 当前集读完即打开播放列表里的下一集（queueNext 排入），换集无缝。
         _ = mpv_set_option_string(handle, "prefetch-playlist", "yes")
         // 播放倍速：来自设置里的播放倍速，打开剧集时生效。

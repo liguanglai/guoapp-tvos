@@ -101,12 +101,13 @@ struct KeepAliveTabView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UITabBarController {
         let tabBarController = KeepAliveTabBarController()
         tabBarController.viewControllers = [
-            // redfruit 标签结构：推荐（整屏 hero，默认页）· 剧场 · 追剧 · 搜索 · 我的。
+            // redfruit 标签结构：推荐（整屏 hero，默认页）· 剧场 · 追剧 · 直播 · 搜索 · 我的。
             hosting(FeedHeroView(), title: "推荐", image: "sparkles", tag: KeepAliveTabBarController.feedTabIndex),
             hosting(HomeView(), title: "剧场", image: "film.stack", tag: 1),
             hosting(MyListView(), title: "追剧", image: "heart", tag: 2),
-            hosting(SearchView(), title: "搜索", image: "magnifyingglass", tag: 3),
-            hosting(SettingsView(), title: "我的", image: "person.crop.circle", tag: 4),
+            hosting(LiveView(), title: "直播", image: "tv", tag: 3),
+            hosting(SearchView(), title: "搜索", image: "magnifyingglass", tag: 4),
+            hosting(SettingsView(), title: "我的", image: "person.crop.circle", tag: 5),
         ]
         // 开发验证用：启动参数 -GUOAppInitialTab N 直接打开第 N 个标签（只对这次启动有效，平时没有这个参数）。
         if let tab = Int(UserDefaults.standard.string(forKey: "GUOAppInitialTab") ?? ""),
