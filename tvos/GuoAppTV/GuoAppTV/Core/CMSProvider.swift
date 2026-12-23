@@ -7,6 +7,8 @@ struct CMSSite: Codable, Identifiable, Hashable, Sendable {
     let id: String
     var name: String
     var url: String
+    /// 只看接口里的这一个分类（type_id）。内置的短剧站源用：这些接口是综合影视站，只取它的短剧分类。
+    var type: String?
 
     /// 作为站源时的 id（Drama.source、AppState.selectedSource 里用）。
     var sourceID: String { CMSSiteStore.sourcePrefix + id }
@@ -28,11 +30,22 @@ enum CMSSiteStore {
         UserDefaults.standard.set(String(decoding: data, as: UTF8.self), forKey: key)
     }
 
+    /// 随 App 内置的短剧采集接口：公开的影视资源站，只取短剧分类。
+    /// 2026-12-23 在日本出口实测，各抽 6 集都能播、下载速度够实时播放。
+    /// 如意、大众按集分开；魔都、U酷多是整部合成一个文件。
+    static let builtin: [CMSSite] = [
+        CMSSite(id: "dj-ruyi", name: "如意短剧", url: "https://cj.rycjapi.com/api.php/provide/vod", type: "46"),
+        CMSSite(id: "dj-dazhong", name: "大众短剧", url: "https://cdn.dzzyapi.com/api.php/provide/vod", type: "22"),
+        CMSSite(id: "dj-modu", name: "魔都短剧", url: "https://www.mdzyapi.com/api.php/provide/vod", type: "38"),
+        CMSSite(id: "dj-uku", name: "U酷短剧", url: "https://api.ukuapi88.com/api.php/provide/vod", type: "32"),
+        CMSSite(id: "dj-ikun", name: "iKun短剧", url: "https://ikunzyapi.com/api.php/provide/vod", type: "45"),
+    ]
+
     static func isCustom(_ source: String) -> Bool { source.hasPrefix(sourcePrefix) }
 
     static func site(forSource source: String) -> CMSSite? {
         guard isCustom(source) else { return nil }
-        return load().first { $0.sourceID == source }
+        return (builtin + load()).first { $0.sourceID == source }
     }
 }
 
@@ -49,6 +62,7 @@ enum CMSProvider {
     // MARK: - 接口
 
     static func categories(site: CMSSite) async throws -> [Category] {
+        if site.type != nil { return [Category.all] }
         let data = try await request(site: site, query: ["ac": "list"])
         let rows = data["class"] as? [Any] ?? []
         let items: [Category] = rows.compactMap { row in
@@ -62,9 +76,15 @@ enum CMSProvider {
     static func catalog(site: CMSSite, page: Int, query: String, category: String) async throws -> CatalogPage {
         var parameters = ["ac": "detail", "pg": "\(max(page, 1))"]
         if !query.isEmpty { parameters["wd"] = query }
-        if !category.isEmpty { parameters["t"] = category }
+        if let type = site.type {
+            parameters["t"] = type
+        } else if !category.isEmpty {
+            parameters["t"] = category
+        }
         let data = try await request(site: site, query: parameters)
         let rows = (data["list"] as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+            // 有的接口搜索时不理会分类参数：把别的分类的结果去掉。
+            .filter { site.type == nil || text($0["type_id"]) == site.type }
         let current = Int(text(data["page"])) ?? page
         let total = Int(text(data["pagecount"])) ?? current
         return CatalogPage(dict: [
@@ -146,6 +166,7 @@ enum CMSProvider {
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch {
+            DiagnosticLog.record("cms \(url.host ?? "-") failed: \((error as NSError).domain) \((error as NSError).code) \(error.localizedDescription)")
             throw CoreError.transport("连不上采集接口：\(error.localizedDescription)")
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
