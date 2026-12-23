@@ -267,6 +267,11 @@ final class PlaybackSession: ObservableObject {
             }
             prefetchedGeneration = generation
             prefetchedPlan = plan
+            // 还在上一集、会自动连播：把下一集排进 mpv 播放列表，当前集读完就开始缓冲它，
+            // 播完无缝接上（load() 随后 play() 同一地址时控制器直接接管，不重开）。
+            if autoAdvance, currentIndex + 1 == nextIndex {
+                controller.queueNext(plan: plan)
+            }
             warmUpNextMedia(plan: plan)
         }
     }

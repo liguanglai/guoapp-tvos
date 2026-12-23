@@ -83,6 +83,9 @@ final class PlayerController: NSObject, ObservableObject {
     /// 最近一次 mpv END_FILE 错误原文（失败页展示用，便于定位起播失败原因）。
     private(set) var lastError = ""
     private var activePlan: PlaybackPlan?
+    /// 已排进 mpv 播放列表的下一集（queueNext）。mpv 开着 prefetch-playlist：当前集读完即开始
+    /// 打开并缓冲它，播完无缝接上；随后 play() 收到同一地址时直接接管，不再 loadfile。
+    private var queuedPlan: PlaybackPlan?
     private var activeDanmakuEnabled = true
     private var activeEnhancement = false
     private var pendingPlay: (plan: PlaybackPlan, start: Double, danmakuEnabled: Bool, speed: Double, enhancement: Bool)?
@@ -200,6 +203,8 @@ final class PlayerController: NSObject, ObservableObject {
         if mpv != nil {
             command(["stop"])
         }
+        // stop 同时清空播放列表，排队的下一集一并作废。
+        queuedPlan = nil
         activePlan = nil
         pendingPlay = nil
         progress = PlaybackProgress(position: 0, duration: 0)
@@ -208,6 +213,36 @@ final class PlayerController: NSObject, ObservableObject {
         danmaku.reset()
         overlay.clear()
         updateIdleTimer()
+    }
+
+    /// 把下一集排进 mpv 播放列表（只保留一个排队项）。配合 prefetch-playlist，当前集读完后
+    /// mpv 就开始打开并缓冲它，播完无缝接上，不再在换集那一刻重新连线、解析、缓冲。
+    /// 逐集选项（解密密钥、请求头、起播点）作为该条目的 per-file 选项带上，只对它生效。
+    func queueNext(plan: PlaybackPlan) {
+        guard mpv != nil, activePlan != nil, !stopped else { return }
+        if queuedPlan?.url == plan.url { return }
+        command(["playlist-clear"])
+        // prefetch-playlist 预开下一集时用的是「当下」的选项，不看该条目的 per-file 选项
+        // （mpv 已知行为）。每集的解密密钥都不同：不先把全局选项换成下一集的，预开的 demuxer
+        // 会拿上一集的密钥解密，换集那刻解不出画面（no audio or video data played），
+        // 只能重开。当前集的 demuxer 早已按自己的密钥打开，改全局选项不影响它。
+        if let handle = mpv { setDemuxerOptions(handle, plan: plan) }
+        command(["loadfile", plan.url, "append", "-1", perFileOptionList(for: plan)])
+        queuedPlan = plan
+    }
+
+    /// loadfile 的 per-file 选项串。值里有逗号（lavf 选项、多个请求头），用 mpv 的
+    /// `%字节数%值` 定长写法，避免被当成选项分隔符。
+    private func perFileOptionList(for plan: PlaybackPlan) -> String {
+        func quoted(_ value: String) -> String { "%\(value.utf8.count)%\(value)" }
+        let fields = (!plan.local && !plan.headers.isEmpty)
+            ? plan.headers.map { "\($0.key): \($0.value)" }.joined(separator: ",")
+            : ""
+        return [
+            "demuxer-lavf-o=" + quoted(lavfOptions(for: plan).joined(separator: ",")),
+            "http-header-fields=" + quoted(fields),
+            "start=0",
+        ].joined(separator: ",")
     }
 
     /// 出错时停掉句柄：恢复屏保（避免错误页常亮），重试时照常 load() → play()。
@@ -269,16 +304,22 @@ final class PlayerController: NSObject, ObservableObject {
         return options
     }
 
-    /// 换集时逐集不同的选项：复用句柄时在 loadfile 前更新。demuxer 在每次打开
-    /// 文件时按当前选项创建，解密密钥因此随集生效；请求头无则清空，避免上一集的
-    /// 头漏给下一集；暂停状态与重建句柄时一致（新集默认起播，hero 的
-    /// startsPaused 则停在第一帧）。
-    private func applyPerFileOptions(_ handle: OpaquePointer, plan: PlaybackPlan, start: Double, speed: Double, enhancement: Bool) {
+    /// 打开文件时用的逐集选项：解密密钥（经 lavf 选项）与请求头。请求头无则清空，
+    /// 避免上一集的头漏给下一集。
+    private func setDemuxerOptions(_ handle: OpaquePointer, plan: PlaybackPlan) {
         _ = mpv_set_option_string(handle, "demuxer-lavf-o", lavfOptions(for: plan).joined(separator: ","))
         let fields = (!plan.local && !plan.headers.isEmpty)
             ? plan.headers.map { "\($0.key): \($0.value)" }.joined(separator: ",")
             : ""
         _ = mpv_set_option_string(handle, "http-header-fields", fields)
+    }
+
+    /// 换集时逐集不同的选项：复用句柄时在 loadfile 前更新。demuxer 在每次打开
+    /// 文件时按当前选项创建，解密密钥因此随集生效；请求头无则清空，避免上一集的
+    /// 头漏给下一集；暂停状态与重建句柄时一致（新集默认起播，hero 的
+    /// startsPaused 则停在第一帧）。
+    private func applyPerFileOptions(_ handle: OpaquePointer, plan: PlaybackPlan, start: Double, speed: Double, enhancement: Bool) {
+        setDemuxerOptions(handle, plan: plan)
         // 每集都显式写起播点（含 0）：句柄是复用的，不清掉上一集的 start 会漏到下一集。
         _ = mpv_set_option_string(handle, "start", "\(start)")
         var speedValue = speed
@@ -320,11 +361,25 @@ final class PlayerController: NSObject, ObservableObject {
         activePlan = plan
         activeDanmakuEnabled = danmakuEnabled
         activeEnhancement = enhancement
+
+        if mpv != nil, handleLayer === layer,
+           let queued = queuedPlan, queued.url == plan.url, start <= 0, getString("path") == plan.url {
+            // 下一集已由 queueNext 排进播放列表、mpv 播完上一集已自动接上（当前 path 就是它）：
+            // 只接管状态，不再 loadfile（否则会把已缓冲好的下一集丢掉重开）。进度直接取 mpv 的
+            // 当前值，不清零——duration 为 0 会让播放页显示转圈，画面明明在播也像卡了一下。
+            queuedPlan = nil
+            progress = PlaybackProgress(position: max(getDouble("time-pos"), 0), duration: max(getDouble("duration"), 0))
+            isPaused = getFlag("pause")
+            updateIdleTimer()
+            return
+        }
+
         progress = PlaybackProgress(position: 0, duration: 0)
         videoSize = nil
         debugInfo = "正在加载…"
 
         if let handle = mpv, handleLayer === layer {
+            queuedPlan = nil
             // 复用句柄换集：只更新逐集选项再 loadfile，跳过销毁与重新初始化
             // （mpv_initialize 连带 gpu-next / 硬解 / 音频初始化，是切集卡顿的大头）。
             applyPerFileOptions(handle, plan: plan, start: start, speed: speed, enhancement: enhancement)
@@ -364,6 +419,8 @@ final class PlayerController: NSObject, ObservableObject {
         // demuxer-lavf-o 这一路，把密钥作为 FFmpeg demuxer 选项直接传给 libavformat。
         _ = mpv_set_option_string(handle, "demuxer-lavf-o", lavfOptions(for: plan).joined(separator: ","))
         _ = mpv_set_option_string(handle, "network-timeout", "20")
+        // 当前集读完即打开播放列表里的下一集（queueNext 排入），换集无缝。
+        _ = mpv_set_option_string(handle, "prefetch-playlist", "yes")
         // 播放倍速：来自设置里的播放倍速，打开剧集时生效。
         if speed != 1.0 {
             _ = mpv_set_option_string(handle, "speed", "\(speed)")
@@ -406,6 +463,7 @@ final class PlayerController: NSObject, ObservableObject {
         progressTimer = nil
         // 播放器销毁时恢复系统空闲计时器，屏保才能正常出现。
         UIApplication.shared.isIdleTimerDisabled = false
+        queuedPlan = nil
         guard let handle = mpv else { return }
         mpv = nil
         handleLayer = nil
@@ -503,6 +561,9 @@ final class PlayerController: NSObject, ObservableObject {
         lines.append("音频: \(getString("audio-codec").orDash)")
         lines.append("进度: \(Int(position)) / \(Int(duration)) 秒")
         lines.append("解密: \(hasDecryptionKey ? "有" : "无")")
+        let cached = getDouble("demuxer-cache-duration")
+        lines.append("缓冲: \(String(format: "%.1f", cached)) 秒 · 已读完: \(getFlag("demuxer-cache-idle") ? "是" : "否")")
+        lines.append("下一集预载: \(queuedPlan == nil ? "无" : "已排队") · 播放列表 \(getInt64("playlist-pos") + 1)/\(getInt64("playlist-count"))")
         if let url = currentURL {
             lines.append("地址: \(url.host ?? "-")\(url.path)")
         }
