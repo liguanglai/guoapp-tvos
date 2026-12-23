@@ -78,7 +78,7 @@ struct HomeView: View {
 
     private var catalogSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if appState.allSources {
+            if SourceSite.available(allSources: appState.allSources).count > 1 {
                 sourceRow
             }
             categoryRow

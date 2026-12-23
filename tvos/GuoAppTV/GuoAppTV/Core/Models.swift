@@ -278,7 +278,9 @@ struct SourceSite: Identifiable, Hashable {
     /// 与 Dart 侧 SourceSite.knownValues 对齐；站源列表由核心的 allSources 编译开关决定。
     static func available(allSources: Bool) -> [SourceSite] {
         let hongguo = SourceSite(id: "hongguo", name: "红果", description: "短剧 · 漫剧 · AI 剧")
-        guard allSources else { return [hongguo] }
+        // 用户自己添加的采集接口排在内置站源后面，两个版本都有。
+        let custom = CMSSiteStore.load().map { SourceSite(id: $0.sourceID, name: $0.name, description: "采集接口 · \($0.host)") }
+        guard allSources else { return [hongguo] + custom }
         return [
             hongguo,
             SourceSite(id: "dsd", name: "帝果", description: "分类视频 · 在线搜索"),
@@ -291,7 +293,7 @@ struct SourceSite: Identifiable, Hashable {
             SourceSite(id: "huangguo-video", name: "黄果视频", description: "视频剧集"),
             SourceSite(id: "huangguoai", name: "黄果 AI", description: "AI 短剧"),
             SourceSite(id: "cloudfront", name: "黄果旧版", description: "旧 API 剧库"),
-        ]
+        ] + custom
     }
 }
 

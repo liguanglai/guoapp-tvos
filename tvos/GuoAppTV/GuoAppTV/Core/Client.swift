@@ -156,9 +156,14 @@ actor CoreClient {
         if !force, let entry = categoriesCache[source], isFresh(entry.timestamp) {
             return entry.value
         }
-        let data = try await call(["action": "categories", "source": source, "force": force])
-        let rows = data["items"] as? [Any] ?? []
-        let result = rows.compactMap { ($0 as? [String: Any]).map(Category.init(dict:)) }
+        let result: [Category]
+        if let site = CMSSiteStore.site(forSource: source) {
+            result = try await CMSProvider.categories(site: site)
+        } else {
+            let data = try await call(["action": "categories", "source": source, "force": force])
+            let rows = data["items"] as? [Any] ?? []
+            result = rows.compactMap { ($0 as? [String: Any]).map(Category.init(dict:)) }
+        }
         purgeExpiredCache()
         categoriesCache[source] = CacheEntry(value: result, timestamp: Date())
         return result
@@ -198,12 +203,17 @@ actor CoreClient {
 
     /// 追剧检查（后台取一次详情）：返回这部剧现在的信息，episodes 是现有分集数。
     func followCheck(drama: Drama) async throws -> Drama {
+        if let site = try customSite(for: drama.source) {
+            return try await CMSProvider.detail(site: site, drama: drama).drama
+        }
         let data = try await call(["action": "followCheck", "drama": drama.requestJSON()])
         return Drama(dict: data["drama"] as? [String: Any] ?? [:])
     }
 
     /// 核心存着的片库（某站源某分类上次取到的整份，不联网、立刻返回）：剧场分类模式启动时先显示它。
     func cached(source: String, category: String) async throws -> CatalogPage {
+        // 采集接口不经过核心，没有存着的片库。
+        if CMSSiteStore.isCustom(source) { return CatalogPage(dict: [:]) }
         let data = try await call(["action": "cached", "source": source, "category": category])
         return CatalogPage(dict: data)
     }
@@ -235,15 +245,19 @@ actor CoreClient {
         if !force, let key = cacheKey, let entry = catalogCache[key], isFresh(entry.timestamp) {
             return entry.value
         }
-        let data = try await call([
-            "action": "catalog",
-            "source": source,
-            "page": page,
-            "query": query,
-            "category": category,
-            "force": force,
-        ], session: session)
-        let result = CatalogPage(dict: data)
+        let result: CatalogPage
+        if let site = try customSite(for: source) {
+            result = try await CMSProvider.catalog(site: site, page: page, query: query, category: category)
+        } else {
+            result = CatalogPage(dict: try await call([
+                "action": "catalog",
+                "source": source,
+                "page": page,
+                "query": query,
+                "category": category,
+                "force": force,
+            ], session: session))
+        }
         if let key = cacheKey {
             purgeExpiredCache()
             catalogCache[key] = CacheEntry(value: result, timestamp: Date())
@@ -258,6 +272,7 @@ actor CoreClient {
 
     /// 海报由核心下载到本地文件并返回路径；HEIC 海报 tvOS 原生支持，无需转码。
     func coverPath(for drama: Drama) async throws -> String {
+        if CMSSiteStore.isCustom(drama.source) { return try await CMSProvider.coverPath(for: drama) }
         let data = try await call(["action": "cover", "drama": drama.requestJSON(), "force": false])
         guard let path = data["path"] as? String, !path.isEmpty else {
             throw CoreError.message("海报暂不可用")
@@ -265,7 +280,19 @@ actor CoreClient {
         return path
     }
 
+    /// 用户添加的采集接口对应的站点；不是采集接口返回 nil，接口已被删掉则报错。
+    private func customSite(for source: String) throws -> CMSSite? {
+        guard CMSSiteStore.isCustom(source) else { return nil }
+        guard let site = CMSSiteStore.site(forSource: source) else {
+            throw CoreError.message("这个采集接口已被删除，请在「我的」› 采集接口 里重新添加")
+        }
+        return site
+    }
+
     func detail(drama: Drama) async throws -> DramaDetail {
+        if let site = try customSite(for: drama.source) {
+            return try await CMSProvider.detail(site: site, drama: drama)
+        }
         let data = try await call(["action": "detail", "drama": drama.requestJSON()])
         return DramaDetail(dict: data)
     }
@@ -286,6 +313,7 @@ actor CoreClient {
     }
 
     func resolve(drama: Drama, episode: Episode, quality: Int = 0) async throws -> PlaybackPlan {
+        if CMSSiteStore.isCustom(drama.source) { return try CMSProvider.plan(episode: episode) }
         let data = try await call([
             "action": "resolve",
             "drama": drama.requestJSON(),

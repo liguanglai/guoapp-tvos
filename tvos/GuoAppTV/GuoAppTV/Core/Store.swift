@@ -9,6 +9,19 @@ final class AppState: ObservableObject {
     @Published var initializeError: String?
     @Published var allSources = false
     @Published var selectedSource = "hongguo"
+    /// 用户添加的采集接口（存在 UserDefaults）；变了界面上的站源列表跟着变。
+    @Published private(set) var customSites = CMSSiteStore.load()
+
+    func addCustomSite(_ site: CMSSite) {
+        customSites.append(site)
+        CMSSiteStore.save(customSites)
+    }
+
+    func removeCustomSite(_ site: CMSSite) {
+        customSites.removeAll { $0.id == site.id }
+        CMSSiteStore.save(customSites)
+        if selectedSource == site.sourceID { selectedSource = "hongguo" }
+    }
 
     /// 启动本地核心；已初始化时直接返回。失败时保留错误文案供界面重试。
     func bootstrap() async {
@@ -18,6 +31,11 @@ final class AppState: ObservableObject {
             allSources = try await CoreClient.shared.initialize()
             if !SourceSite.available(allSources: allSources).contains(where: { $0.id == selectedSource }) {
                 selectedSource = "hongguo"
+            }
+            // 开发验证用：启动参数 -GUOAppSource <站源 id> 让这次启动直接选中某个站源。
+            if let source = UserDefaults.standard.string(forKey: "GUOAppSource"),
+               SourceSite.available(allSources: allSources).contains(where: { $0.id == source }) {
+                selectedSource = source
             }
             initialized = true
         } catch {

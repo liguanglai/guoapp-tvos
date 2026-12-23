@@ -42,6 +42,9 @@ struct SettingsView: View {
     @State private var soraniAccount = SoraniAccount()
     @State private var showsSoraniLogin = false
     @State private var confirmSoraniLogout = false
+    @State private var showsSiteEditor = false
+    /// 等待确认删除的采集接口。
+    @State private var siteToRemove: CMSSite?
 
     var body: some View {
         NavigationStack {
@@ -57,7 +60,8 @@ struct SettingsView: View {
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         VStack(alignment: .leading, spacing: TVTheme.sectionSpacing) {
                             followGroup
-                            if appState.allSources { sourceGroup }
+                            if SourceSite.available(allSources: appState.allSources).count > 1 { sourceGroup }
+                            customSiteGroup
                             storageAboutGroup
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -83,6 +87,22 @@ struct SettingsView: View {
                 Button("取消", role: .cancel) {}
             } message: {
                 Text("退出后青空的内容仍可浏览，播放需要重新登录。")
+            }
+            .fullScreenCover(isPresented: $showsSiteEditor) {
+                CMSSiteEditor().environmentObject(appState)
+            }
+            .confirmationDialog(
+                "删除采集接口「\(siteToRemove?.name ?? "")」？",
+                isPresented: Binding(get: { siteToRemove != nil }, set: { if !$0 { siteToRemove = nil } }),
+                titleVisibility: .visible
+            ) {
+                Button("删除", role: .destructive) {
+                    if let site = siteToRemove { appState.removeCustomSite(site) }
+                    siteToRemove = nil
+                }
+                Button("取消", role: .cancel) { siteToRemove = nil }
+            } message: {
+                Text("已追的剧和观看记录还在，但这个接口的内容不能再播放。")
             }
             .fullScreenCover(isPresented: $showsSoraniLogin) {
                 SoraniLoginView { soraniAccount = $0 }
@@ -269,14 +289,29 @@ struct SettingsView: View {
                     }
                 }
             }
-            TVSettingDivider()
-            // 青空要登录才能播放；已登录时按下是退出。
-            TVValueRow(
-                title: "青空账号",
-                value: soraniAccount.loggedIn ? (soraniAccount.name.isEmpty ? "已登录" : soraniAccount.name) : "未登录"
-            ) {
-                if soraniAccount.loggedIn { confirmSoraniLogout = true } else { showsSoraniLogin = true }
+            if appState.allSources {
+                TVSettingDivider()
+                // 青空要登录才能播放；已登录时按下是退出。
+                TVValueRow(
+                    title: "青空账号",
+                    value: soraniAccount.loggedIn ? (soraniAccount.name.isEmpty ? "已登录" : soraniAccount.name) : "未登录"
+                ) {
+                    if soraniAccount.loggedIn { confirmSoraniLogout = true } else { showsSoraniLogin = true }
+                }
             }
+        }
+    }
+
+    // MARK: - 采集接口（用户自己添加的站源）
+
+    private var customSiteGroup: some View {
+        TVSettingGroup(title: "采集接口") {
+            ForEach(appState.customSites) { site in
+                // 按下是删除（先确认）。
+                TVValueRow(title: site.name, value: site.host) { siteToRemove = site }
+                TVSettingDivider()
+            }
+            TVValueRow(title: "添加采集接口", value: "") { showsSiteEditor = true }
         }
     }
 

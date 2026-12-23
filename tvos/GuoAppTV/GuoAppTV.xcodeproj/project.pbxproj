@@ -13,6 +13,7 @@
 		A100000000000000000000E1 /* DanmakuLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000E2 /* DanmakuLayout.swift */; };
 		A10000000000000000000075 /* DanmakuScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000076 /* DanmakuScheduler.swift */; };
 		A100000000000000000000BD /* WatchHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000BE /* WatchHistoryView.swift */; };
+		A1000000000000000000F0F5 /* CMSSiteEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F0F6 /* CMSSiteEditor.swift */; };
 		A1000000000000000000F0F1 /* SoraniAccountView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F0F2 /* SoraniAccountView.swift */; };
 		A100000000000000000000BB /* LoadGeneration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000BC /* LoadGeneration.swift */; };
 		A100000000000000000000B9 /* HeroPauseIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100000000000000000000BA /* HeroPauseIntent.swift */; };
@@ -55,6 +56,7 @@
 		A1000000000000000000006D /* SeriesCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006E /* SeriesCache.swift */; };
 		A1000000000000000000006B /* SeriesShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006C /* SeriesShelf.swift */; };
 		A10000000000000000000069 /* SeriesLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000006A /* SeriesLookup.swift */; };
+		A1000000000000000000F0F3 /* CMSProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000000000000000000F0F4 /* CMSProvider.swift */; };
 		A10000000000000000000067 /* SeriesTitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000068 /* SeriesTitle.swift */; };
 		A10000000000000000000065 /* MyListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000066 /* MyListView.swift */; };
 		A10000000000000000000063 /* ContinueWatchingCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10000000000000000000064 /* ContinueWatchingCard.swift */; };
@@ -91,6 +93,7 @@
 		A100000000000000000000E2 /* DanmakuLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logic/DanmakuLayout.swift; sourceTree = "<group>"; };
 		A10000000000000000000076 /* DanmakuScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logic/DanmakuScheduler.swift; sourceTree = "<group>"; };
 		A100000000000000000000BE /* WatchHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchHistoryView.swift; sourceTree = "<group>"; };
+		A1000000000000000000F0F6 /* CMSSiteEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CMSSiteEditor.swift; sourceTree = "<group>"; };
 		A1000000000000000000F0F2 /* SoraniAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoraniAccountView.swift; sourceTree = "<group>"; };
 		A100000000000000000000BC /* LoadGeneration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logic/LoadGeneration.swift; sourceTree = "<group>"; };
 		A100000000000000000000BA /* HeroPauseIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logic/HeroPauseIntent.swift; sourceTree = "<group>"; };
@@ -133,6 +136,7 @@
 		A1000000000000000000006E /* SeriesCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logic/SeriesCache.swift; sourceTree = "<group>"; };
 		A1000000000000000000006C /* SeriesShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeriesShelf.swift; sourceTree = "<group>"; };
 		A1000000000000000000006A /* SeriesLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeriesLookup.swift; sourceTree = "<group>"; };
+		A1000000000000000000F0F4 /* CMSProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CMSProvider.swift; sourceTree = "<group>"; };
 		A10000000000000000000068 /* SeriesTitle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logic/SeriesTitle.swift; sourceTree = "<group>"; };
 		A10000000000000000000066 /* MyListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyListView.swift; sourceTree = "<group>"; };
 		A10000000000000000000064 /* ContinueWatchingCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContinueWatchingCard.swift; sourceTree = "<group>"; };
@@ -214,6 +218,7 @@
 				A1000000000000000000005E /* ResumeTarget.swift */,
 				A10000000000000000000068 /* SeriesTitle.swift */,
 				A1000000000000000000006A /* SeriesLookup.swift */,
+				A1000000000000000000F0F4 /* CMSProvider.swift */,
 				A1000000000000000000006E /* SeriesCache.swift */,
 				A10000000000000000000070 /* PlaybackRules.swift */,
 				A10000000000000000000078 /* UpNext.swift */,
@@ -282,6 +287,7 @@
 				A10000000000000000000098 /* Skeleton.swift */,
 				A100000000000000000000A4 /* FeedLoader.swift */,
 				A100000000000000000000BE /* WatchHistoryView.swift */,
+				A1000000000000000000F0F6 /* CMSSiteEditor.swift */,
 				A1000000000000000000F0F2 /* SoraniAccountView.swift */,
 			);
 			path = Views;
@@ -394,6 +400,7 @@
 				A10000000000000000000065 /* MyListView.swift in Sources */,
 				A10000000000000000000067 /* SeriesTitle.swift in Sources */,
 				A10000000000000000000069 /* SeriesLookup.swift in Sources */,
+				A1000000000000000000F0F3 /* CMSProvider.swift in Sources */,
 				A1000000000000000000006B /* SeriesShelf.swift in Sources */,
 				A1000000000000000000006D /* SeriesCache.swift in Sources */,
 				A1000000000000000000006F /* PlaybackRules.swift in Sources */,
@@ -435,6 +442,7 @@
 				A100000000000000000000B9 /* HeroPauseIntent.swift in Sources */,
 				A100000000000000000000BB /* LoadGeneration.swift in Sources */,
 				A100000000000000000000BD /* WatchHistoryView.swift in Sources */,
+				A1000000000000000000F0F5 /* CMSSiteEditor.swift in Sources */,
 				A1000000000000000000F0F1 /* SoraniAccountView.swift in Sources */,
 				A10000000000000000000075 /* DanmakuScheduler.swift in Sources */,
 				A100000000000000000000E1 /* DanmakuLayout.swift in Sources */,
