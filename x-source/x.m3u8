@@ -1,6 +1,6 @@
 #EXTM3U
 #EXT-X-LIST:1900202714682056769
-#EXT-X-UPDATED:2026-12-27T19:34:48+09:00
+#EXT-X-UPDATED:2026-12-27T19:50:46+09:00
 #EXT-X-COUNT:3
 #EXT-X-SOURCE:https://x.com/i/lists/1900202714682056769
 #EXTINF:42.5,街头即兴吉他弹唱 | @realcreator
@@ -11,7 +11,7 @@
 #EXT-X-TWEET:https://x.com/i/status/1993456789012345678
 #EXT-X-TEXT:傍晚的涩谷街头，即兴来一段 # acoustic
 https://video.twimg.com/ext_tw_video/1993456789012345678/pu/vid/720x1280/aaaa1111.mp4?tag=12
-#EXTINF:61,周末做饭 vlog | @vlogger_ling
+#EXTINF:61,周末做饭 vlog（加辣版） | @vlogger_ling
 #EXT-X-VIDEO-ID:1993456789012345680
 #EXT-X-AUTHOR:vlogger_ling
 #EXT-X-AUTHOR-NAME:Ling 的日常
