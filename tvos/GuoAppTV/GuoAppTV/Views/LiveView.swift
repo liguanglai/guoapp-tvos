@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// 「直播」标签页：按分组列出电视频道，点一个全屏播放；播放时上下键换台。
 struct LiveView: View {
@@ -31,6 +32,9 @@ struct LiveView: View {
                                 }
                             }
                         }
+                        // 整块作为一个焦点区：分组只有一两个频道时，从右边的分组按钮往下也能落到频道上。
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .focusSection()
                     }
                     .padding(.horizontal, TVTheme.pageInset)
                     .padding(.bottom, 56)
@@ -62,6 +66,7 @@ struct LiveView: View {
             .padding(.vertical, 6)
             .padding(.horizontal, 2)
         }
+        .focusSection()
     }
 
     /// 电视频道直接全屏播；点播列表频道先进视频列表。
@@ -323,7 +328,14 @@ struct LivePlaylistView: View {
 
     var body: some View {
         Group {
-            if loading {
+            if let playing {
+                // 播放时列表不在界面里：遥控器按键只会落到播放画面上，不会落回列表里的卡片。
+                LiveClipPlayerView(
+                    channelName: channel.name, items: items, index: playing.index,
+                    onPlay: { lastIndex = $0 },
+                    onClose: { self.playing = nil }
+                )
+            } else if loading {
                 TVLoadingView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if items.isEmpty {
@@ -341,6 +353,7 @@ struct LivePlaylistView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 28) {
                         HStack(alignment: .firstTextBaseline, spacing: 18) {
@@ -364,13 +377,17 @@ struct LivePlaylistView: View {
                     .padding(.top, 50)
                     .padding(.bottom, 56)
                 }
+                // 从播放回来：滚到刚看的那条并把焦点放上去。
+                .onAppear {
+                    guard let lastIndex else { return }
+                    proxy.scrollTo(lastIndex, anchor: .center)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { focusedIndex = lastIndex }
+                }
+                }
             }
         }
         .background(TVTheme.background.ignoresSafeArea())
         .task { await load() }
-        .fullScreenCover(item: $playing, onDismiss: { focusedIndex = lastIndex }) { playback in
-            LiveClipPlayerView(channelName: channel.name, items: items, index: playback.index) { lastIndex = $0 }
-        }
     }
 
     private func load() async {
@@ -463,15 +480,14 @@ struct LiveClipPlayerView: View {
     let items: [LivePlaylistItem]
     @State var index: Int
     let onPlay: (Int) -> Void
+    let onClose: () -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @StateObject private var controller = PlayerController()
     @State private var failed = false
     @State private var barVisible = true
     @State private var generation = 0
     /// 每次操作加一：晚到的隐藏计时据此知道自己过期了。
     @State private var barToken = 0
-    @FocusState private var surfaceFocused: Bool
 
     private var item: LivePlaylistItem { items[index] }
     private var isLoading: Bool { !failed && controller.videoSize == nil && controller.progress.position <= 0 }
@@ -480,24 +496,25 @@ struct LiveClipPlayerView: View {
         ZStack {
             PlayerHostView(controller: controller)
                 .ignoresSafeArea()
-                .focusable(!failed)
-                .focused($surfaceFocused)
-                .onAppear { surfaceFocused = true }
-                .onMoveCommand { direction in
-                    switch direction {
-                    case .left: seek(by: -10)
-                    case .right: seek(by: 10)
-                    case .up: step(by: -1)
-                    case .down: step(by: 1)
-                    default: break
-                    }
+            // 遥控器按键直接按「按下 / 松开」收，不靠点按手势：手指在触控面上稍有滑动，点按手势就不认。
+            // 触控面上的滑动也认（快进快退、换条），但按确定键前后的滑动不算。
+            RemotePressCatcher(enabled: !failed) { key in
+                switch key {
+                case .select, .playPause: togglePause()
+                case .left: seek(by: -10)
+                case .right: seek(by: 10)
+                case .up: step(by: -1)
+                case .down: step(by: 1)
+                case .menu: onClose()
                 }
-                .onTapGesture { togglePause() }
+            }
+            .ignoresSafeArea()
             if isLoading {
                 ProgressView().allowsHitTesting(false)
             }
-            if (barVisible || controller.isPaused) && !failed {
-                bar.transition(.opacity)
+            // 信息条一直留在界面里，只改透明度：出现 / 消失时界面结构不变，画面不会因此丢焦点。
+            if !failed {
+                bar.opacity(barVisible || controller.isPaused ? 1 : 0)
             }
             if failed {
                 failureOverlay
@@ -506,7 +523,7 @@ struct LiveClipPlayerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.ignoresSafeArea())
         .animation(.easeInOut(duration: 0.25), value: barVisible)
-        .onPlayPauseCommand { togglePause() }
+        .onExitCommand { onClose() }
         .onAppear {
             controller.userAgent = LivePlayerView.userAgent
             start()
@@ -514,7 +531,7 @@ struct LiveClipPlayerView: View {
         .onDisappear { controller.stop() }
         .onChange(of: controller.failedToken) { _ in fail("error \(controller.lastError)") }
         .onChange(of: controller.endedToken) { _ in
-            if index + 1 < items.count { step(by: 1) } else { dismiss() }
+            if index + 1 < items.count { step(by: 1) } else { onClose() }
         }
     }
 
@@ -563,7 +580,7 @@ struct LiveClipPlayerView: View {
                     TVPrimaryButton(title: "下一条", icon: "chevron.down") { step(by: 1) }
                 }
                 TVSecondaryButton(title: "重试", icon: "arrow.clockwise") { start() }
-                TVSecondaryButton(title: "返回", icon: "chevron.left") { dismiss() }
+                TVSecondaryButton(title: "返回", icon: "chevron.left") { onClose() }
             }
         }
         .padding(60)
@@ -579,6 +596,7 @@ struct LiveClipPlayerView: View {
 
     private func togglePause() {
         controller.togglePause()
+        DiagnosticLog.record("live: clip pause toggled, paused=\(controller.isPaused)")
         showBar()
     }
 
@@ -597,7 +615,6 @@ struct LiveClipPlayerView: View {
         let plan = PlaybackPlan(dict: ["url": item.url, "local": false, "routeCount": 1])
         controller.play(plan: plan, start: 0, danmakuEnabled: false)
         showBar()
-        DispatchQueue.main.async { surfaceFocused = true }
         Task {
             try? await Task.sleep(for: .seconds(25))
             if current == generation, isLoading { fail("stalled") }
@@ -620,5 +637,141 @@ struct LiveClipPlayerView: View {
             try? await Task.sleep(for: .seconds(5))
             if current == barToken { barVisible = false }
         }
+    }
+}
+
+// MARK: - 遥控器按键
+
+enum RemoteKey: String {
+    case select, playPause, left, right, up, down, menu
+}
+
+/// 铺满全屏、能拿焦点的透明层：遥控器的按键在松开时报给 onPress。
+struct RemotePressCatcher: UIViewRepresentable {
+    let enabled: Bool
+    let onPress: (RemoteKey) -> Void
+
+    func makeUIView(context: Context) -> RemotePressView {
+        let view = RemotePressView()
+        view.onPress = onPress
+        view.enabled = enabled
+        return view
+    }
+
+    func updateUIView(_ view: RemotePressView, context: Context) {
+        view.onPress = onPress
+        if view.enabled != enabled {
+            view.enabled = enabled
+            view.setNeedsFocusUpdate()
+            view.updateFocusIfNeeded()
+        }
+    }
+}
+
+final class RemotePressView: UIView {
+    var onPress: ((RemoteKey) -> Void)?
+    var enabled = true
+
+    /// 确定键正按着 / 刚松开的时刻：这前后的滑动是按键时手指带出来的，不算数。
+    private var selectDown = false
+    private var lastSelect = Date.distantPast
+    private var pendingSwipe: DispatchWorkItem?
+    private static let swipeDelay = 0.25
+    private static let swipeQuietAfterSelect = 0.5
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        for direction in [UISwipeGestureRecognizer.Direction.left, .right, .up, .down] {
+            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped(_:)))
+            swipe.direction = direction
+            addGestureRecognizer(swipe)
+        }
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var canBecomeFocused: Bool { enabled }
+
+    /// 触控面上的滑动：等一小会儿再算数，这期间按下了确定键就作废。
+    @objc private func swiped(_ swipe: UISwipeGestureRecognizer) {
+        guard enabled, !selectDown, Date().timeIntervalSince(lastSelect) > Self.swipeQuietAfterSelect else { return }
+        let key: RemoteKey
+        switch swipe.direction {
+        case .left: key = .left
+        case .right: key = .right
+        case .up: key = .up
+        default: key = .down
+        }
+        pendingSwipe?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.selectDown else { return }
+            DiagnosticLog.record("remote: swipe \(key.rawValue)")
+            self.onPress?(key)
+        }
+        pendingSwipe = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.swipeDelay, execute: work)
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.setNeedsFocusUpdate()
+            self?.updateFocusIfNeeded()
+        }
+    }
+
+    override func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {
+        super.didUpdateFocus(in: context, with: coordinator)
+        if context.nextFocusedView === self {
+            DiagnosticLog.record("remote: catcher focused")
+        } else if context.previouslyFocusedView === self {
+            DiagnosticLog.record("remote: catcher lost focus")
+        }
+    }
+
+    private func key(for press: UIPress) -> RemoteKey? {
+        switch press.type {
+        case .select: return .select
+        case .playPause: return .playPause
+        case .leftArrow: return .left
+        case .rightArrow: return .right
+        case .upArrow: return .up
+        case .downArrow: return .down
+        case .menu: return .menu
+        default: return nil
+        }
+    }
+
+    // 认得的键自己收下（不往上传，免得系统再处理一遍），松开时才算数。
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.contains(where: { $0.type == .select }) {
+            selectDown = true
+            pendingSwipe?.cancel()
+        }
+        if presses.contains(where: { key(for: $0) == nil }) { super.pressesBegan(presses, with: event) }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let keys = presses.compactMap(key(for:))
+        if keys.contains(.select) {
+            selectDown = false
+            lastSelect = Date()
+        }
+        if keys.count < presses.count { super.pressesEnded(presses, with: event) }
+        for key in keys {
+            DiagnosticLog.record("remote: \(key.rawValue)")
+            onPress?(key)
+        }
+    }
+
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if presses.contains(where: { $0.type == .select }) {
+            selectDown = false
+            lastSelect = Date()
+        }
+        if presses.contains(where: { key(for: $0) == nil }) { super.pressesCancelled(presses, with: event) }
     }
 }
