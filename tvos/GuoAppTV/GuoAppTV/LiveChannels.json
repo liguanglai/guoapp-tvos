@@ -816,8 +816,8 @@
   ]
  },
  {
-  "group": "精选",
-  "name": "X 精选",
+  "group": "X精选",
+  "name": "X精选",
   "lines": [],
   "playlist": "https://x-list-m3u8.mzero.workers.dev/ailuo.m3u8"
  }

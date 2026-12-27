@@ -5,7 +5,7 @@ struct LiveChannel: Identifiable, Decodable, Hashable {
     let group: String
     let name: String
     let lines: [String]
-    /// 点播列表频道：地址是一份 M3U 清单（每条一个视频文件），按顺序一条条播。
+    /// 点播列表频道：地址是一份 M3U 清单（每条一个视频文件），点进去是视频列表。
     let playlist: String?
 
     var id: String { group + "/" + name }
@@ -26,6 +26,10 @@ struct LiveChannel: Identifiable, Decodable, Hashable {
 struct LivePlaylistItem: Hashable {
     let title: String
     let url: String
+    /// 缩略图地址（清单里的 tvg-logo）。
+    let cover: String?
+    /// 时长（秒），清单没写就是 0。
+    let seconds: Int
 
     /// 取回并解析 M3U 清单：`#EXTINF:时长 属性,标题` 下一行是地址。
     static func load(from address: String, userAgent: String) async -> [LivePlaylistItem] {
@@ -42,18 +46,35 @@ struct LivePlaylistItem: Hashable {
     static func parse(_ text: String) -> [LivePlaylistItem] {
         var items: [LivePlaylistItem] = []
         var title = ""
+        var cover: String?
+        var seconds = 0
         for raw in text.split(whereSeparator: \.isNewline) {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("#EXTINF") {
                 title = Self.title(ofInfoLine: line)
+                cover = Self.attribute("tvg-logo", in: line)
+                seconds = Int(line.dropFirst("#EXTINF:".count).prefix { $0.isNumber }) ?? 0
             } else if !line.isEmpty, !line.hasPrefix("#") {
                 if line.hasPrefix("http") {
-                    items.append(LivePlaylistItem(title: title.isEmpty ? "第 \(items.count + 1) 条" : title, url: line))
+                    items.append(LivePlaylistItem(
+                        title: title.isEmpty ? "第 \(items.count + 1) 条" : title,
+                        url: line, cover: cover, seconds: seconds
+                    ))
                 }
                 title = ""
+                cover = nil
+                seconds = 0
             }
         }
         return items
+    }
+
+    private static func attribute(_ name: String, in line: String) -> String? {
+        guard let start = line.range(of: name + "=\"")?.upperBound,
+              let end = line[start...].firstIndex(of: "\"")
+        else { return nil }
+        let value = String(line[start..<end])
+        return value.isEmpty ? nil : value
     }
 
     /// 标题在第一个不在引号里的逗号之后（属性值里可能有逗号）。
