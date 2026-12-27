@@ -52,7 +52,9 @@ python3 x-source/build_x_source.py --samples  # 没有 inbox 数据时，用 sam
 - 按 `tweetId` 去重，`fetchedAt`（或文件 mtime）新的覆盖旧的；
 - `kind == "ai"` 剔除；`kind` 缺失保留并告警（`--drop-unknown` 可改成剔除）；
 - 顺序沿用 bot 给的顺序（即列表顺序）；
-- 输出 `x-source/x.m3u8`，头部带列表 ID、更新时间、条数。
+- 输出 `x-source/x.m3u8`，头部带列表 ID、更新时间、条数；
+- 与现有 x.m3u8 相比**只有 `#EXT-X-UPDATED` 时间戳不同**时视为无变化：不落盘、不提交
+  （定时任务因此不会产生空提交）。
 
 ## 3. M3U8 格式（App 端 provider_xlist 解析）
 
@@ -83,10 +85,14 @@ https://video.twimg.com/ext_tw_video/.../xxx.mp4
 - M3U8 拉取地址（按顺序尝试）：
   1. `https://raw.githubusercontent.com/liguanglai/guoapp-tvos/main/x-source/x.m3u8`
   2. `https://cdn.jsdelivr.net/gh/liguanglai/guoapp-tvos@main/x-source/x.m3u8`
-- 剧场站源选择器里叫「X」，描述「X 列表 · 真人视频」。
+- 剧场站源选择器里叫「X 源」，描述「X 列表 · 真人视频」。
 - 核心目录缓存 15 分钟：push 新 M3U8 后最多 15 分钟在 App 里生效。
+- 仓库 2026-12-27 改为**公开**：私有仓时 raw.githubusercontent 与 jsDelivr 都 404，
+  App 端无 GitHub 令牌拉不到文件；公开后两条通道都通（GitHub Pages 需要 Pro 计划，
+  Cloudflare 令牌没有 Pages 权限，故选最省事的公开仓库）。
 
 ## 5. 定期更新
 
-定时任务（见会话 schedule）：inbox 有变化 → 跑构建脚本 → `--commit` push。
-bot 抓取频率由 bot 自己定；App 侧靠 15 分钟目录缓存兜底。
+定时任务（会话 schedule「X 源定时更新 M3U8」，每 3 小时）：跑
+`build_x_source.py --commit`；inbox 有实质变化才 commit + push，无变化或 inbox 为空
+直接跳过。bot 抓取频率由 bot 自己定；App 侧靠 15 分钟目录缓存兜底。

@@ -6,7 +6,7 @@
 - 按 tweetId 去重，fetchedAt（缺省用文件 mtime）新的覆盖旧的；
 - kind == "ai" 剔除；kind 缺失保留并告警（--drop-unknown 改为剔除）；
 - 顺序沿用 bot 给的顺序；
-- --commit 时 git add/commit/push x.m3u8。
+- --commit 时 git add/commit/push x.m3u8（与现有文件相比仅更新时间戳不同则跳过）。
 
 只用标准库。幂等：同样的输入永远得到同样的 x.m3u8（除了 UPDATED 时间戳）。
 """
@@ -196,6 +196,13 @@ def main() -> int:
 
     now = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
     body = render_m3u8(kept, now, "1900202714682056769")
+    if args.out.exists():
+        old = args.out.read_text(encoding="utf-8")
+        strip = lambda text: "\n".join(
+            line for line in text.splitlines() if not line.startswith("#EXT-X-UPDATED:"))
+        if strip(old) == strip(body):
+            print(f"{args.out} 实质无变化（忽略更新时间戳），不落盘不提交")
+            return 0
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(body, encoding="utf-8")
     print(f"写入 {args.out}：收录 {stats['kept']} 条"
