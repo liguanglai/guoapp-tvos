@@ -30,3 +30,28 @@ index e3ae003..f7ce1ca 100644
  	case "suggestions":
  		items, err := engine.suggestions(ctx, input.Query)
  		return map[string]any{"items": items}, err
+@@ -596,6 +600,17 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInp
+ 		result.HasMore = more
+ 		return result, nil
+ 	}
++	if query != "" && source == sourceXList {
++		items, more, err := d.fetchXListCatalogPage(ctx, page, "", query)
++		if err != nil {
++			return result, err
++		}
++		for _, drama := range items {
++			result.Items = append(result.Items, nativeNormalize(drama))
++		}
++		result.HasMore = more
++		return result, nil
++	}
+ 	if query != "" && (source == sourceYeguo || source == sourceDSD || source == sourceJinguoDuanju || source == sourceJinguo) {
+ 		var items []Drama
+ 		var more bool
+@@ -730,4 +746,6 @@ func (engine *nativeEngine) nativeCatalog(ctx context.Context, input nativeInp
+ 	case sourceBeabox:
+ 		items, result.HasMore, err = d.fetchBeaboxCatalogPage(ctx, page, category, "")
++	case sourceXList:
++		items, result.HasMore, err = d.fetchXListCatalogPage(ctx, page, category, "")
+ 	case sourceHuangguoVideo:
+ 		address := fmt.Sprintf("%s/videos?page=%d", d.providerBaseURL(source), page)

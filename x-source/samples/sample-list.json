@@ -1,0 +1,69 @@
+{
+  "listId": "1900202714682056769",
+  "fetchedAt": "2026-12-27T19:00:00+09:00",
+  "_note": "示例数据（bot 接入前的占位）：3 条真人 + 2 条 AI 短剧；AI 两条应被构建脚本剔除。",
+  "items": [
+    {
+      "tweetId": "1993456789012345678",
+      "tweetUrl": "https://x.com/i/status/1993456789012345678",
+      "author": "realcreator",
+      "authorName": "真人创作者",
+      "title": "街头即兴吉他弹唱",
+      "text": "傍晚的涩谷街头，即兴来一段 # acoustic",
+      "videoUrl": "https://video.twimg.com/ext_tw_video/1993456789012345678/pu/vid/720x1280/aaaa1111.mp4?tag=12",
+      "poster": "https://pbs.twimg.com/ext_tw_video_thumb/1993456789012345678/pu/img/aaaa1111.jpg",
+      "durationSec": 42.5,
+      "kind": "live",
+      "kindNote": "真人出镜实拍"
+    },
+    {
+      "tweetId": "1993456789012345679",
+      "tweetUrl": "https://x.com/i/status/1993456789012345679",
+      "author": "ai_drama_studio",
+      "authorName": "AI 短剧工坊",
+      "title": "重生之总裁爱上我 第 1 集",
+      "text": "AI 生成短剧系列，每周更新",
+      "videoUrl": "https://video.twimg.com/ext_tw_video/1993456789012345679/pu/vid/720x1280/bbbb2222.mp4?tag=12",
+      "poster": "https://pbs.twimg.com/ext_tw_video_thumb/1993456789012345679/pu/img/bbbb2222.jpg",
+      "durationSec": 95.0,
+      "kind": "ai",
+      "kindNote": "AI 生成画面与配音，剧集式叙事"
+    },
+    {
+      "tweetId": "1993456789012345680",
+      "tweetUrl": "https://x.com/i/status/1993456789012345680",
+      "author": "vlogger_ling",
+      "authorName": "Ling 的日常",
+      "title": "周末做饭 vlog",
+      "text": "今天做了番茄牛腩，食谱在评论区",
+      "videoUrl": "https://video.twimg.com/ext_tw_video/1993456789012345680/pu/vid/720x1280/cccc3333.mp4?tag=12",
+      "poster": "https://pbs.twimg.com/ext_tw_video_thumb/1993456789012345680/pu/img/cccc3333.jpg",
+      "durationSec": 61.0,
+      "kind": "live"
+    },
+    {
+      "tweetId": "1993456789012345681",
+      "tweetUrl": "https://x.com/i/status/1993456789012345681",
+      "author": "ai_drama_studio",
+      "authorName": "AI 短剧工坊",
+      "title": "末世幸存者 第 3 集",
+      "text": "AI 短剧，无真人出镜",
+      "videoUrl": "https://video.twimg.com/ext_tw_video/1993456789012345681/pu/vid/720x1280/dddd4444.mp4?tag=12",
+      "poster": "https://pbs.twimg.com/ext_tw_video_thumb/1993456789012345681/pu/img/dddd4444.jpg",
+      "durationSec": 120.0,
+      "kind": "ai"
+    },
+    {
+      "tweetId": "1993456789012345682",
+      "tweetUrl": "https://x.com/i/status/1993456789012345682",
+      "author": "cat_lover_9",
+      "authorName": "猫咪观察员",
+      "title": "橘猫的午后",
+      "text": "我家橘猫又占了我的键盘",
+      "videoUrl": "https://video.twimg.com/ext_tw_video/1993456789012345682/pu/vid/720x1280/eeee5555.mp4?tag=12",
+      "poster": "https://pbs.twimg.com/ext_tw_video_thumb/1993456789012345682/pu/img/eeee5555.jpg",
+      "durationSec": 18.0,
+      "kind": "live"
+    }
+  ]
+}

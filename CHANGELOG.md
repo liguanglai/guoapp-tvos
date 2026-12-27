@@ -4,6 +4,13 @@
 
 ## 未发布
 
+- 新增「X 源」（xlist）：X 列表 https://x.com/i/lists/1900202714682056769 的视频。
+  grok bot 登录抓取列表、按真人 / AI 分类后写 JSON 到 `x-source/inbox/`，
+  `x-source/build_x_source.py` 剔除 AI 短剧、生成 `x-source/x.m3u8` 提交进本仓；
+  Go 核心把它当新站源拉取（raw.githubusercontent 为主、jsDelivr 兜底），每条视频是
+  一部单集「短剧」，播放走 mp4 直链；两个构建都显示该站源。格式与更新方式见
+  `x-source/README.md`。
+
 - Go 核心改走 git submodule：删 vendored 快照 `native/`，上游仓库以 submodule
   形式放在 `upstream/`，核心在 `upstream/native/`，转换时指针指向 commit `283cd16`
   （`feat: 红果分集带出横竖屏标记`，相对旧快照 `d7e69fb` 仅新增 `Chapter.vertical`

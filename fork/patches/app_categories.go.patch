@@ -11,3 +11,12 @@ index 1d6dcb8..5638677 100644
  }
  
  func nativeCatalogKey(source, category string) string {
+@@ -95,6 +95,8 @@ func (engine *nativeEngine) nativeCategories(ctx context.Context, source strin
+ 		return append(all, nativeAICategories...), nil
+ 	case sourceHuangdou:
+ 		return all, nil
++	case sourceXList:
++		return all, nil
+ 	}
+ 	engine.mu.Lock()
+ 	cached := append([]nativeCategory{}, engine.categoryOptions[source]...)

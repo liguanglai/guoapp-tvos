@@ -66,3 +66,29 @@ index db04819..331d5b8 100644
  	}
  	return out
  }
+@@ -93,6 +93,6 @@ func providerChapterID(source, sourceID, chapterKey string) string {
+ func isHuangguoProviderSource(source string) bool {
+ 	switch canonicalProviderSource(source) {
+-	case sourceHuangguoAI, sourceHuangguoVideo, sourceHuangdou, sourceHongguo, sourceHuangju, sourceYeguo, sourceJinguoDuanju, sourceJinguo, sourceDSD, sourceCloudFront, sourceSorani, sourceGuipian, sourceHanxiaoquan, sourceHeitao, sourceBeabox:
++	case sourceHuangguoAI, sourceHuangguoVideo, sourceHuangdou, sourceHongguo, sourceHuangju, sourceYeguo, sourceJinguoDuanju, sourceJinguo, sourceDSD, sourceCloudFront, sourceSorani, sourceGuipian, sourceHanxiaoquan, sourceHeitao, sourceBeabox, sourceXList:
+ 		return true
+ 	default:
+ 		return false
+@@ -127,5 +127,7 @@ func canonicalProviderSource(source string) string {
+ 	case "beabox":
+ 		return sourceBeabox
++	case "xlist", "x.com", "www.x.com", "twitter.com", "mobile.twitter.com":
++		return sourceXList
+ 	default:
+ 		return strings.TrimSpace(source)
+ 	}
+@@ -262,6 +264,9 @@ func (d *Downloader) GetHuangguoChapters(ctx context.Context, source, sourceID
+ 	case sourceBeabox:
+ 		drama, chapters, err := d.fetchBeaboxDetail(ctx, sourceID)
+ 		return drama.DisplayTitle(), chapters, err
++	case sourceXList:
++		drama, chapters, err := d.fetchXListDetail(ctx, sourceID)
++		return drama.DisplayTitle(), chapters, err
+ 	case sourceCloudFront:
+ 		return d.fetchLegacyChapters(ctx, sourceID)
+ 	default:

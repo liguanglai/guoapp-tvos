@@ -276,11 +276,14 @@ struct SourceSite: Identifiable, Hashable {
     let description: String
 
     /// 与 Dart 侧 SourceSite.knownValues 对齐；站源列表由核心的 allSources 编译开关决定。
+    /// X 源与红果一样两个构建都包含（核心的 nativeSourceAvailable 同样放行 xlist）。
     static func available(allSources: Bool) -> [SourceSite] {
         let hongguo = SourceSite(id: "hongguo", name: "红果", description: "短剧 · 漫剧 · AI 剧")
-        guard allSources else { return [hongguo] }
+        let xlist = SourceSite(id: "xlist", name: "X 源", description: "X 列表 · 真人视频")
+        guard allSources else { return [hongguo, xlist] }
         return [
             hongguo,
+            xlist,
             SourceSite(id: "dsd", name: "帝果", description: "分类视频 · 在线搜索"),
             SourceSite(id: "sorani", name: "青空", description: "番剧 · 剧场动画 · 特摄"),
             SourceSite(id: "guipian", name: "鬼片", description: "鬼片 · 电视剧 · 动漫"),
