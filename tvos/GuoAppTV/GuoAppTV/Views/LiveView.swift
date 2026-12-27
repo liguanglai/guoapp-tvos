@@ -117,7 +117,7 @@ private struct LiveChannelCard: View {
     }
 }
 
-/// 直播全屏播放：↑ ↓ 换台，← → 换线路，点按显示台名。
+/// 直播全屏播放：↑ ↓ 换台，← → 换线路（点播列表频道是换一条），点按显示台名。
 /// 线路播不了自动换下一条，都不行才报错。
 struct LivePlayerView: View {
     let channels: [LiveChannel]
@@ -130,9 +130,15 @@ struct LivePlayerView: View {
     @State private var bannerVisible = true
     /// 每次起播加一：晚到的计时器据此知道自己过期了。
     @State private var generation = 0
+    /// 点播列表频道：清单里的各条、正在播第几条、连续播不了的条数。
+    @State private var items: [LivePlaylistItem] = []
+    @State private var itemIndex = 0
+    @State private var itemFailures = 0
     @FocusState private var surfaceFocused: Bool
 
     private static let stallSeconds = 25
+    /// 点播列表连续这么多条播不了就不再往下跳，报错。
+    private static let maxItemFailures = 5
     private static let userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
     private var channel: LiveChannel { channels[index] }
@@ -149,8 +155,8 @@ struct LivePlayerView: View {
                     switch direction {
                     case .up: tune(by: -1)
                     case .down: tune(by: 1)
-                    case .left: switchLine(by: -1)
-                    case .right: switchLine(by: 1)
+                    case .left: channel.isPlaylist ? switchItem(by: -1) : switchLine(by: -1)
+                    case .right: channel.isPlaylist ? switchItem(by: 1) : switchLine(by: 1)
                     default: break
                     }
                 }
@@ -175,8 +181,16 @@ struct LivePlayerView: View {
         }
         .onDisappear { controller.stop() }
         .onChange(of: controller.failedToken) { _ in lineFailed("error \(controller.lastError)") }
-        // 直播流断了（播放列表结束）：原线路重连。
-        .onChange(of: controller.endedToken) { _ in start() }
+        // 直播流断了（播放列表结束）：原线路重连。点播列表：这条播完接下一条。
+        .onChange(of: controller.endedToken) { _ in
+            if channel.isPlaylist, !items.isEmpty {
+                itemFailures = 0
+                itemIndex = (itemIndex + 1) % items.count
+                playItem()
+            } else {
+                start()
+            }
+        }
     }
 
     private var banner: some View {
@@ -188,13 +202,16 @@ struct LivePlayerView: View {
                     .foregroundColor(TVTheme.accent)
                 Text(channel.name)
                     .font(.system(size: TVTheme.TextSize.headline, weight: .semibold))
-                Text(channel.group)
+                    .fixedSize()
+                Text(channel.isPlaylist && items.indices.contains(itemIndex) ? items[itemIndex].title : channel.group)
                     .font(.system(size: TVTheme.TextSize.caption))
                     .foregroundColor(TVTheme.textSecondary)
+                    .lineLimit(1)
                 Spacer()
                 Text(hint)
                     .font(.system(size: TVTheme.TextSize.caption))
                     .foregroundColor(TVTheme.textSecondary)
+                    .fixedSize()
             }
             .foregroundColor(TVTheme.textPrimary)
             .padding(.horizontal, TVTheme.pageInset)
@@ -209,7 +226,10 @@ struct LivePlayerView: View {
     }
 
     private var hint: String {
-        channel.lines.count > 1
+        if channel.isPlaylist {
+            return items.isEmpty ? "" : "\(itemIndex + 1)/\(items.count)　←→ 换一条"
+        }
+        return channel.lines.count > 1
             ? "线路 \(lineIndex + 1)/\(channel.lines.count)　↑↓ 换台　←→ 换线路"
             : "↑↓ 换台"
     }
@@ -223,8 +243,10 @@ struct LivePlayerView: View {
                 expands: false
             )
             HStack(spacing: 20) {
-                TVPrimaryButton(title: "下一个台", icon: "chevron.down") { tune(by: 1) }
-                TVSecondaryButton(title: "重试", icon: "arrow.clockwise") { lineIndex = 0; start() }
+                if !channel.isPlaylist {
+                    TVPrimaryButton(title: "下一个台", icon: "chevron.down") { tune(by: 1) }
+                }
+                TVSecondaryButton(title: "重试", icon: "arrow.clockwise") { lineIndex = 0; items = []; start() }
                 TVSecondaryButton(title: "返回", icon: "chevron.left") { dismiss() }
             }
         }
@@ -233,11 +255,23 @@ struct LivePlayerView: View {
         .background(TVTheme.background.ignoresSafeArea())
     }
 
+    /// 上下键换台只在电视频道之间转，不会转进点播列表频道；在点播列表频道里上下键不换台。
     private func tune(by step: Int) {
-        guard !channels.isEmpty else { return }
-        index = (index + step + channels.count) % channels.count
+        guard !channels.isEmpty, !channel.isPlaylist else { showBanner(); return }
+        var next = index
+        repeat {
+            next = (next + step + channels.count) % channels.count
+        } while channels[next].isPlaylist && next != index
+        index = next
         lineIndex = 0
         start()
+    }
+
+    private func switchItem(by step: Int) {
+        guard items.count > 1 else { showBanner(); return }
+        itemFailures = 0
+        itemIndex = (itemIndex + step + items.count) % items.count
+        playItem()
     }
 
     private func switchLine(by step: Int) {
@@ -248,12 +282,44 @@ struct LivePlayerView: View {
     }
 
     private func start() {
+        LiveChannelStore.lastChannelID = channel.id
+        guard let playlist = channel.playlist else {
+            DiagnosticLog.record("live: \(channel.name) line \(lineIndex + 1)/\(channel.lines.count)")
+            play(url: channel.lines[lineIndex])
+            return
+        }
+        // 点播列表：每次进频道重新取清单（内容每天换），从第一条播起。
         failed = false
         generation += 1
         let current = generation
-        LiveChannelStore.lastChannelID = channel.id
-        let plan = PlaybackPlan(dict: ["url": channel.lines[lineIndex], "local": false, "routeCount": 1])
-        DiagnosticLog.record("live: \(channel.name) line \(lineIndex + 1)/\(channel.lines.count)")
+        items = []
+        itemIndex = 0
+        itemFailures = 0
+        controller.halt()
+        Task {
+            let loaded = await LivePlaylistItem.load(from: playlist, userAgent: Self.userAgent)
+            guard current == generation else { return }
+            DiagnosticLog.record("live: \(channel.name) playlist \(loaded.count) items")
+            if loaded.isEmpty {
+                failed = true
+            } else {
+                items = loaded
+                playItem()
+            }
+        }
+    }
+
+    private func playItem() {
+        guard items.indices.contains(itemIndex) else { return }
+        DiagnosticLog.record("live: \(channel.name) item \(itemIndex + 1)/\(items.count)")
+        play(url: items[itemIndex].url)
+    }
+
+    private func play(url: String) {
+        failed = false
+        generation += 1
+        let current = generation
+        let plan = PlaybackPlan(dict: ["url": url, "local": false, "routeCount": 1])
         controller.play(plan: plan, start: 0, danmakuEnabled: false)
         showBanner()
         DispatchQueue.main.async { surfaceFocused = true }
@@ -266,6 +332,19 @@ struct LivePlayerView: View {
 
     private func lineFailed(_ reason: String) {
         guard !failed else { return }
+        if channel.isPlaylist {
+            DiagnosticLog.record("live failed: \(channel.name) item \(itemIndex + 1) \(reason)")
+            itemFailures += 1
+            if items.count > 1, itemFailures < Self.maxItemFailures {
+                itemIndex = (itemIndex + 1) % items.count
+                playItem()
+            } else {
+                generation += 1
+                controller.halt()
+                failed = true
+            }
+            return
+        }
         DiagnosticLog.record("live failed: \(channel.name) line \(lineIndex + 1) \(reason)")
         if lineIndex + 1 < channel.lines.count {
             lineIndex += 1
