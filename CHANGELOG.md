@@ -5,11 +5,13 @@
 ## 未发布
 
 - 新增「X 源」（xlist）：X 列表 https://x.com/i/lists/1900202714682056769 的视频。
-  grok bot 登录抓取列表、按真人 / AI 分类后写 JSON 到 `x-source/inbox/`，
-  `x-source/build_x_source.py` 剔除 AI 短剧、生成 `x-source/x.m3u8` 提交进本仓；
-  Go 核心把它当新站源拉取（raw.githubusercontent 为主、jsDelivr 兜底），每条视频是
-  一部单集「短剧」，播放走 mp4 直链；两个构建都显示该站源。格式与更新方式见
-  `x-source/README.md`。
+  数据管线在 `x-m3u8-notes/`（Cloudflare R2 桶 + Worker，定时任务每小时同步）：
+  抓取任务往桶里追加 `ailuo-list.json`，Worker 去重、筛掉广告 / AI 后生成播放列表
+  `https://x-list-m3u8.mzero.workers.dev/ailuo.m3u8`；Go 核心把它当新站源拉取
+  （Worker 为主，raw / jsDelivr 兜底），兼容通用 IPTV 格式（tvg-logo / group-title
+  属性）与自定义 `#EXT-X-*` 标签两种播放列表，每条视频是一部单集「短剧」，
+  播放走 mp4 直链；两个构建都显示该站源。早期的 `x-source/` inbox →
+  build_x_source.py → x.m3u8 方案已移出本仓（见 `x-m3u8-notes/`）。
 
 - Go 核心改走 git submodule：删 vendored 快照 `native/`，上游仓库以 submodule
   形式放在 `upstream/`，核心在 `upstream/native/`，转换时指针指向 commit `283cd16`

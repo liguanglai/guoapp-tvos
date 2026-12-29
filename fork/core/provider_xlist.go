@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -11,10 +12,12 @@ import (
 
 // X 源（xlist）：X 列表 https://x.com/i/lists/1900202714682056769 的视频媒体源。
 //
-// 数据链路：grok bot 登录抓取列表 → 写 x-source/inbox/*.json →
-// x-source/build_x_source.py 剔除 AI 短剧、生成 x-source/x.m3u8 → 提交进本仓库 →
-// 这里按 URL 拉取 M3U8，把每条视频当成一部「单集短剧」（海报、标题、作者），
-// 播放走 mp4 直链。格式与字段约定见 x-source/README.md。
+// 数据链路（2026-12-29 起由用户的 R2 + Worker 管线接管，见 x-m3u8-notes/）：
+// 抓取任务每小时往 R2 桶追加 ailuo-list.json → Worker 定时任务去重、筛掉
+// 广告 / AI、生成播放列表 → https://x-list-m3u8.mzero.workers.dev/ailuo.m3u8。
+// 线上播放列表是通用 IPTV 格式；这里同时认 xlist 格式（自定义 #EXT-X-* 标签，
+// 早期 build_x_source.py 从仓库 x-source/ 生成，现已移出仓库）。
+// 每条视频 = 一部「单集短剧」（海报、标题、作者），播放走 mp4 直链。
 //
 // 2026-12-27 由 lead 加入：三个上游文件的 case 分支在 fork/patches 里
 // （provider_huangguo.go.patch、app_runtime.go.patch、app_build.go.patch）。
@@ -26,14 +29,16 @@ const xListPageSize = 20
 
 const xListCategoryName = "X 列表"
 
-// xListSourceURLs 按顺序尝试：raw 永远最新，jsDelivr 兜底（缓存可能略旧）。
+// xListSourceURLs 按顺序尝试：Worker 的 ailuo.m3u8 是线上主数据（每小时同步）；
+// 仓库里曾提交过 x-source/x.m3u8（xlist 格式，已移出仓库），留作兜底。
 var xListSourceURLs = []string{
+	"https://x-list-m3u8.mzero.workers.dev/ailuo.m3u8",
 	"https://raw.githubusercontent.com/liguanglai/guoapp-tvos/main/x-source/x.m3u8",
 	"https://cdn.jsdelivr.net/gh/liguanglai/guoapp-tvos@main/x-source/x.m3u8",
 }
 
 type xListEntry struct {
-	ID         string // tweet ID，去重键
+	ID         string // tweet ID；IPTV 格式没有时留空，用视频地址兜底
 	Title      string
 	Author     string // handle，不含 @
 	AuthorName string
@@ -41,20 +46,37 @@ type xListEntry struct {
 	TweetURL   string
 	Text       string
 	VideoURL   string
+	Group      string // IPTV group-title（如「爱罗大赛」），当分类用
 	Duration   time.Duration
 }
 
-// splitXListLabel 拆 #EXTINF 的标题部分：渲染约定是「标题 | @作者」。
+// xListDateSuffix 匹配 IPTV 标题尾部的「 (2026-12-29)」。
+var xListDateSuffix = regexp.MustCompile(`\s*\(\d{4}-\d{2}-\d{2}\)\s*$`)
+
+// splitXListLabel 拆 #EXTINF 逗号后的标题部分，两种格式：
+//   - xlist：「标题 | @作者」（标题里也可能含「 | @」，取最后一个分隔）；
+//   - iptv：「@作者 - 标题 (日期)」，作者取首个 @ 词元，日期后缀去掉。
 func splitXListLabel(label string) (title, author string) {
+	label = strings.TrimSpace(label)
 	if index := strings.LastIndex(label, " | @"); index >= 0 {
 		return strings.TrimSpace(label[:index]), strings.TrimSpace(strings.TrimPrefix(label[index+3:], "@"))
 	}
-	return strings.TrimSpace(label), ""
+	if strings.HasPrefix(label, "@") {
+		if space := strings.IndexAny(label, " \t"); space > 0 {
+			handle := strings.TrimPrefix(label[:space], "@")
+			rest := strings.TrimSpace(label[space+1:])
+			rest = strings.TrimSpace(strings.TrimPrefix(rest, "-"))
+			if handle != "" {
+				return strings.TrimSpace(xListDateSuffix.ReplaceAllString(rest, "")), handle
+			}
+		}
+	}
+	return label, ""
 }
 
-// parseXListM3U8 解析 x.m3u8：#EXTINF 开一条，#EXT-X-* 标签带元数据，
-// 之后第一行非标签行是视频 URL。未知标签跳过；没有 #EXTINF 的 URL 行跳过。
-// 同 ID 重复时保留第一条（构建脚本已去重，这里只兜底）。
+// parseXListM3U8 解析播放列表：#EXTINF 开一条，其后的标签行（xlist 格式的
+// #EXT-X-*）或属性（IPTV 的 tvg-logo / group-title）带元数据，第一行非标签、
+// 非属性的行是视频 URL。同 ID（无 ID 时同 URL）重复只留第一条。
 func parseXListM3U8(body string) ([]xListEntry, error) {
 	var entries []xListEntry
 	seen := map[string]bool{}
@@ -78,7 +100,7 @@ func parseXListM3U8(body string) ([]xListEntry, error) {
 		pending = nil
 	}
 	for _, raw := range strings.Split(body, "\n") {
-		line := strings.TrimSpace(strings.TrimPrefix(raw, "\r"))
+		line := strings.TrimSpace(raw)
 		if line == "" {
 			continue
 		}
@@ -86,14 +108,36 @@ func parseXListM3U8(body string) ([]xListEntry, error) {
 			flush()
 			value := strings.TrimSpace(strings.TrimPrefix(line, "#EXTINF:"))
 			entry := xListEntry{}
-			label := value
+			head, title := value, ""
 			if comma := strings.IndexByte(value, ','); comma >= 0 {
-				label = strings.TrimSpace(value[comma+1:])
-				if seconds, err := strconv.ParseFloat(strings.TrimSpace(value[:comma]), 64); err == nil && seconds >= 0 {
+				head = value[:comma]
+				title = strings.TrimSpace(value[comma+1:])
+			}
+			fields := strings.Fields(head)
+			if len(fields) > 0 {
+				if seconds, err := strconv.ParseFloat(fields[0], 64); err == nil && seconds >= 0 {
 					entry.Duration = time.Duration(seconds * float64(time.Second))
 				}
+				// IPTV 属性：tvg-logo / group-title（其余忽略）。
+				for _, attribute := range fields[1:] {
+					key, val, ok := strings.Cut(attribute, "=")
+					if !ok {
+						continue
+					}
+					val = strings.Trim(strings.TrimSpace(val), "\"")
+					switch strings.ToLower(key) {
+					case "tvg-logo":
+						if entry.Poster == "" {
+							entry.Poster = val
+						}
+					case "group-title":
+						if entry.Group == "" {
+							entry.Group = val
+						}
+					}
+				}
 			}
-			entry.Title, entry.Author = splitXListLabel(label)
+			entry.Title, entry.Author = splitXListLabel(title)
 			pending = &entry
 			continue
 		}
@@ -112,7 +156,9 @@ func parseXListM3U8(body string) ([]xListEntry, error) {
 			case "#EXT-X-AUTHOR-NAME":
 				pending.AuthorName = value
 			case "#EXT-X-POSTER":
-				pending.Poster = value
+				if pending.Poster == "" {
+					pending.Poster = value
+				}
 			case "#EXT-X-TWEET":
 				pending.TweetURL = value
 			case "#EXT-X-TEXT":
@@ -140,8 +186,8 @@ func xListFallbackTitle(author string) string {
 	return "X 视频"
 }
 
-// xListFilter 搜索：标题、作者、作者名、文案全部参与，逐词包含（与核心
-// 的本地搜索兜底同一套匹配规则）。
+// xListFilter 搜索：标题、作者、作者名、文案、分组全部参与，逐词包含
+// （与核心的本地搜索兜底同一套匹配规则）。
 func xListFilter(entries []xListEntry, query string) []xListEntry {
 	query = strings.TrimSpace(query)
 	if query == "" {
@@ -150,7 +196,7 @@ func xListFilter(entries []xListEntry, query string) []xListEntry {
 	words := strings.Fields(query)
 	var out []xListEntry
 	for _, entry := range entries {
-		haystack := hongguoSearchText(strings.Join([]string{entry.Title, entry.Author, entry.AuthorName, entry.Text}, " "))
+		haystack := hongguoSearchText(strings.Join([]string{entry.Title, entry.Author, entry.AuthorName, entry.Text, entry.Group}, " "))
 		matches := true
 		for _, word := range words {
 			if !strings.Contains(haystack, hongguoSearchText(word)) {
@@ -167,13 +213,17 @@ func xListFilter(entries []xListEntry, query string) []xListEntry {
 
 func xListDrama(entry xListEntry) Drama {
 	producer := firstNonEmpty(entry.AuthorName, "@"+entry.Author)
+	category := xListCategoryName
+	if entry.Group != "" {
+		category = entry.Group
+	}
 	drama := Drama{
 		ID: providerDramaID(sourceXList, entry.ID), Source: sourceXList, SourceID: entry.ID,
 		Title: entry.Title, Name: entry.Title,
 		Desc: entry.Text, Intro: entry.Text,
 		Cover: entry.Poster, CoverURL: entry.Poster, Poster: entry.Poster,
 		EpisodeCount: 1, TotalEpisode: 1,
-		Category: xListCategoryName, CategoryName: xListCategoryName,
+		Category: category, CategoryName: category,
 		Producer: producer,
 		Tags:     []string{"X"},
 	}
@@ -183,7 +233,7 @@ func xListDrama(entry xListEntry) Drama {
 	return drama
 }
 
-// fetchXListPlaylist 依次尝试 xListSourceURLs，取第一个能解析出 M3U8 的。
+// fetchXListPlaylist 依次尝试 xListSourceURLs，取第一个能解析出播放列表的。
 func (d *Downloader) fetchXListPlaylist(ctx context.Context) ([]xListEntry, error) {
 	var lastErr error
 	for _, address := range xListSourceURLs {
@@ -200,13 +250,13 @@ func (d *Downloader) fetchXListPlaylist(ctx context.Context) ([]xListEntry, erro
 		return entries, nil
 	}
 	if lastErr == nil {
-		lastErr = errors.New("X 源没有返回 M3U8")
+		lastErr = errors.New("X 源没有返回播放列表")
 	}
 	return nil, lastErr
 }
 
-// fetchXListCatalogPage 目录 / 搜索共用：拉全量 M3U8（一个很小的文件），
-// 过滤后按 xListPageSize 分页。M3U8 为空时返回空列表（核心报「站源暂未返回剧集」）。
+// fetchXListCatalogPage 目录 / 搜索共用：拉全量播放列表（几百条的小文件），
+// 过滤后按 xListPageSize 分页。列表为空时返回空列表（核心报「站源暂未返回剧集」）。
 func (d *Downloader) fetchXListCatalogPage(ctx context.Context, page int, category, query string) ([]Drama, bool, error) {
 	entries, err := d.fetchXListPlaylist(ctx)
 	if err != nil {
@@ -240,11 +290,15 @@ func (d *Downloader) fetchXListDetail(ctx context.Context, sourceID string) (Dra
 		return Drama{}, nil, err
 	}
 	for _, entry := range entries {
-		if entry.ID != sourceID {
+		key := entry.ID
+		if key == "" {
+			key = entry.VideoURL
+		}
+		if key != sourceID {
 			continue
 		}
 		chapter := Chapter{
-			ID:       providerChapterID(sourceXList, entry.ID, "1"),
+			ID:       providerChapterID(sourceXList, key, "1"),
 			Source:   sourceXList,
 			Title:    entry.Title,
 			VideoURL: entry.VideoURL,

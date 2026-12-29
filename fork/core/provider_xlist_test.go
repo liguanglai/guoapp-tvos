@@ -116,6 +116,23 @@ func TestSplitXListLabel(t *testing.T) {
 	if title != "没有作者" || author != "" {
 		t.Errorf("no-author split wrong: %q %q", title, author)
 	}
+	// IPTV 格式：「@作者 - 标题 (日期)」
+	title, author = splitXListLabel("@viralSnapxpppp - 从今天开始更新，纯免费 (2026-12-29)")
+	if title != "从今天开始更新，纯免费" || author != "viralSnapxpppp" {
+		t.Errorf("iptv split wrong: %q %q", title, author)
+	}
+	title, author = splitXListLabel("@priscila_f2025 - 早泄男射了 我还没爽怎么办 (2026-12-28)")
+	if title != "早泄男射了 我还没爽怎么办" || author != "priscila_f2025" {
+		t.Errorf("iptv split 2 wrong: %q %q", title, author)
+	}
+	title, author = splitXListLabel("@someone - 没有日期后缀")
+	if title != "没有日期后缀" || author != "someone" {
+		t.Errorf("iptv no-date split wrong: %q %q", title, author)
+	}
+	title, author = splitXListLabel("@handleonly")
+	if title != "@handleonly" || author != "" {
+		t.Errorf("iptv handle-only wrong: %q %q", title, author)
+	}
 }
 
 func TestXListFilter(t *testing.T) {
@@ -241,5 +258,49 @@ func TestFetchXListPlaylistFallsBackToSecondURL(t *testing.T) {
 	}
 	if len(entries) != 2 {
 		t.Fatalf("fallback failed: %d entries", len(entries))
+	}
+}
+
+// TestParseXListM3U8IptvFormat 线上 Worker 的 ailuo.m3u8 是通用 IPTV 格式：
+// 时长后带 tvg-logo / group-title 属性，标题是「@作者 - 文案 (日期)」，
+// 没有 #EXT-X-* 标签。tvg-logo 当海报，group-title 当分类。
+func TestParseXListM3U8IptvFormat(t *testing.T) {
+	body := "#EXTM3U\n" +
+		"#EXTINF:515 tvg-logo=\"https://pbs.twimg.com/thumb/a.jpg\" group-title=\"爱罗大赛\",@viralSnapxpppp - 从今天开始更新各大福利姬定制视频，纯免费不是预览 (2026-12-29)\n" +
+		"https://video.twimg.com/amplify_video/2137289482994892800/vid/avc1/1080x1920/SIQ8KW08go37cOiB.mp4\n" +
+		"#EXTINF:24 tvg-logo=\"https://example.com/b.jpg\" group-title=\"爱罗大赛\",@priscila_f2025 - 早泄男射了 我还没爽怎么办 (2026-12-28)\n" +
+		"https://video.twimg.com/amplify_video/2137645655069974529/vid/avc1/720x1316/J1MWiAfTOnbdZ-Z-.mp4?tag=14\n"
+	entries, err := parseXListM3U8(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("iptv playlist should have 2 entries, got %d", len(entries))
+	}
+	first := entries[0]
+	if first.Author != "viralSnapxpppp" || first.Group != "爱罗大赛" {
+		t.Errorf("iptv author/group wrong: %q %q", first.Author, first.Group)
+	}
+	if first.Title != "从今天开始更新各大福利姬定制视频，纯免费不是预览" {
+		t.Errorf("iptv title wrong: %q", first.Title)
+	}
+	if first.Poster != "https://pbs.twimg.com/thumb/a.jpg" {
+		t.Errorf("tvg-logo should be poster: %q", first.Poster)
+	}
+	if first.Duration != 515*time.Second {
+		t.Errorf("duration should be 515s, got %s", first.Duration)
+	}
+	if !strings.HasSuffix(first.VideoURL, "SIQ8KW08go37cOiB.mp4") {
+		t.Errorf("video url wrong: %q", first.VideoURL)
+	}
+	if entries[1].ID != "" || entries[1].Author != "priscila_f2025" {
+		t.Errorf("second entry wrong: %q %q", entries[1].ID, entries[1].Author)
+	}
+	if drama := xListDrama(first); drama.Category != "爱罗大赛" || drama.CategoryName != "爱罗大赛" {
+		t.Errorf("group should be category: %q %q", drama.Category, drama.CategoryName)
+	}
+	plain := xListEntry{ID: "1", Title: "x", VideoURL: "https://v/1.mp4"}
+	if drama := xListDrama(plain); drama.Category != xListCategoryName {
+		t.Errorf("no-group fallback category wrong: %q", drama.Category)
 	}
 }
